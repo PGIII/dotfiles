@@ -14,3 +14,10 @@ focus_pane_right = ["prefix+l", "alt+l"]
 [theme]
 name = "tokyo-night"
 auto_switch = false
+
+[ui]
+[[ui.tab_bar_right]]
+type = "command"
+command = '[ -x "$HOME/.local/bin/herdr-sysstats" ] && "$HOME/.local/bin/herdr-sysstats"'
+interval_seconds = 2
+timeout_seconds = 2

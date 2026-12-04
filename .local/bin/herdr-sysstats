@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Fast (<2ms) CPU, RAM, and GPU/VRAM status readout for Herdr's top bar.
+# Reads Linux /proc and /sys/class/drm directly with zero heavy subprocesses.
+
+set -euo pipefail
+
+awk_out="$(
+    STATE_FILE="${XDG_RUNTIME_DIR:-/tmp}/herdr-sysstats-cpu.${UID:-1000}" \
+    awk '
+    BEGIN {
+        state_file = ENVIRON["STATE_FILE"]
+        prev_total = 0; prev_idle = 0
+        if ((getline line < state_file) > 0) {
+            split(line, p, " ")
+            prev_total = p[1] + 0
+            prev_idle  = p[2] + 0
+        }
+        close(state_file)
+
+        if ((getline line < "/proc/stat") > 0) {
+            split(line, c, " ")
+            idle  = c[5] + c[6]
+            total = c[2] + c[3] + c[4] + c[5] + c[6] + c[7] + c[8] + c[9]
+            printf "%d %d\n", total, idle > state_file
+            close(state_file)
+            dt = total - prev_total
+            di = idle  - prev_idle
+            cpu_pct = (prev_total > 0 && dt > 0) ? int(((dt - di) * 100 / dt) + 0.5) : 0
+        }
+
+        while ((getline line < "/proc/meminfo") > 0) {
+            if (line ~ /^MemTotal:/)     { split(line, m, " "); mem_tot = m[2] }
+            if (line ~ /^MemAvailable:/) { split(line, m, " "); mem_avl = m[2] }
+        }
+        close("/proc/meminfo")
+        ram_used_g = (mem_tot - mem_avl) / 1048576
+        ram_tot_g  = mem_tot / 1048576
+
+        printf "CPU %2d%% · RAM %.1f/%.0fG", cpu_pct, ram_used_g, ram_tot_g
+    }'
+)"
+
+best_vram_tot=0
+best_card=""
+for f in /sys/class/drm/card[0-9]*/device/mem_info_vram_total; do
+    [[ -r "$f" ]] || continue
+    tot="$(<"$f")"
+    if (( tot > best_vram_tot )); then
+        best_vram_tot="$tot"
+        best_card="${f%/mem_info_vram_total}"
+    fi
+done
+
+gpu_out=""
+if [[ -n "$best_card" ]] && (( best_vram_tot > 1073741824 )); then
+    vram_used="$(<"$best_card/mem_info_vram_used")"
+    gpu_busy="0"
+    [[ -r "$best_card/gpu_busy_percent" ]] && gpu_busy="$(<"$best_card/gpu_busy_percent")"
+    gpu_out="$(awk -v b="$gpu_busy" -v u="$vram_used" -v t="$best_vram_tot" \
+        'BEGIN { printf " · GPU %2d%% %.1f/%.0fG", b, u/1073741824, t/1073741824 }')"
+fi
+
+printf '%s%s\n' "$awk_out" "$gpu_out"
