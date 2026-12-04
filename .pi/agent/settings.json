@@ -1,0 +1,14 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "lastChangelogVersion": "1.8.0",
+  "theme": "dark",
+  "defaultProvider": "llama-local",
+  "defaultModel": "qwen4-35b-a3b",
+  "defaultThinkingLevel": "high",
+  "modelThinkingLevels": {
+    "llama-local/qwen4-35b-a3b": "high"
+  },
+  "packages": [
+    "npm:pi-web-access"
+  ]
+}
